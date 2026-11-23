@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { requerirAdmin } from "@/app/admin/guard";
 import AdminHeader from "@/app/admin/AdminHeader";
+import Aviso from "@/app/admin/Aviso";
 import {
   crearAlumna,
   inscribirEnGrupo,
   guardarInscripcion,
   cambiarClave,
+  guardarAlumna,
 } from "./actions";
 
 type Inscripcion = {
@@ -35,10 +37,10 @@ const botonBorde =
 export default async function AdminAlumnas({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string; error?: string; q?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; q?: string; t?: string }>;
 }) {
   const { supabase } = await requerirAdmin();
-  const { ok, error, q } = await searchParams;
+  const { ok, error, q, t } = await searchParams;
 
   // Quitamos signos que romperían la búsqueda.
   const buscar = (q ?? "").replace(/[,()%*]/g, " ").trim();
@@ -81,16 +83,7 @@ export default async function AdminAlumnas({
           fecha especial o cambiarle la contraseña.
         </p>
 
-        {ok && (
-          <p className="mt-6 rounded border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {ok}
-          </p>
-        )}
-        {error && (
-          <p className="mt-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {error}
-          </p>
-        )}
+        <Aviso key={t} ok={ok} error={error} />
 
         <form
           action={crearAlumna}
@@ -193,6 +186,34 @@ export default async function AdminAlumnas({
                 )}
               </div>
 
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm text-[#0b589c]">
+                  Editar nombre o correo
+                </summary>
+                <form
+                  action={guardarAlumna}
+                  className="mt-2 flex flex-wrap items-center gap-2"
+                >
+                  <input type="hidden" name="id" value={a.id} />
+                  <input
+                    name="nombre"
+                    defaultValue={a.nombre}
+                    required
+                    className={`${campo} w-64`}
+                  />
+                  <input
+                    name="correo"
+                    type="email"
+                    defaultValue={a.correo}
+                    required
+                    className={`${campo} w-72`}
+                  />
+                  <button type="submit" className={botonAzul}>
+                    Guardar datos
+                  </button>
+                </form>
+              </details>
+
               <div className="mt-3 space-y-2">
                 {a.inscripciones.length === 0 && (
                   <p className="text-sm text-gray-600">
@@ -220,7 +241,7 @@ export default async function AdminAlumnas({
                       Acceso aprobado
                     </label>
                     <label className="flex items-center gap-2 text-sm text-gray-700">
-                      Fecha especial
+                      Vence el (fecha propia; vacío = fecha del grupo)
                       <input
                         type="date"
                         name="vence_excepcion"

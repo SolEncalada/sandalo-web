@@ -6,7 +6,7 @@ import { requerirAdmin } from "@/app/admin/guard";
 
 function volver(tipo: "ok" | "error", mensaje: string): never {
   revalidatePath("/admin/grupos");
-  redirect(`/admin/grupos?${tipo}=${encodeURIComponent(mensaje)}`);
+  redirect(`/admin/grupos?${tipo}=${encodeURIComponent(mensaje)}&t=${Date.now()}`);
 }
 
 function entero(valor: FormDataEntryValue | null, pordefecto: number): number {
@@ -64,4 +64,37 @@ export async function guardarGrupo(formData: FormData) {
   if (error) volver("error", `No se pudo guardar: ${error.message}`);
 
   volver("ok", "Grupo guardado.");
+}
+
+// Libera la siguiente clase visible del curso para todo el grupo.
+export async function liberarSiguiente(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+
+  const { data: grupo } = await supabase
+    .from("grupos")
+    .select("curso_id, liberado_hasta")
+    .eq("id", id)
+    .maybeSingle();
+  if (!grupo) volver("error", "No se encontró el grupo.");
+
+  const { data: siguiente } = await supabase
+    .from("clases")
+    .select("orden, titulo")
+    .eq("curso_id", grupo.curso_id)
+    .eq("visible", true)
+    .gt("orden", grupo.liberado_hasta)
+    .order("orden", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!siguiente) volver("error", "Ya están liberadas todas las clases de este curso.");
+
+  const { error } = await supabase
+    .from("grupos")
+    .update({ liberado_hasta: siguiente.orden })
+    .eq("id", id);
+  if (error) volver("error", `No se pudo liberar la clase: ${error.message}`);
+
+  volver("ok", `Clase liberada: ${siguiente.titulo}.`);
 }

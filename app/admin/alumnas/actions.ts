@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Vuelve a la pantalla con un aviso verde (ok) o rojo (error).
 function volver(tipo: "ok" | "error", mensaje: string): never {
   revalidatePath("/admin/alumnas");
-  redirect(`/admin/alumnas?${tipo}=${encodeURIComponent(mensaje)}`);
+  redirect(`/admin/alumnas?${tipo}=${encodeURIComponent(mensaje)}&t=${Date.now()}`);
 }
 
 // Crea la cuenta de acceso (ya confirmada, sin correo de verificación),
@@ -150,4 +150,53 @@ export async function cambiarClave(formData: FormData) {
   if (error) volver("error", `No se pudo cambiar la contraseña: ${error.message}`);
 
   volver("ok", "Contraseña cambiada.");
+}
+
+// Cambia el nombre y el correo de una alumna (y el correo de su cuenta de acceso).
+export async function guardarAlumna(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+  const id = String(formData.get("id") ?? "");
+  const nombre = String(formData.get("nombre") ?? "").trim();
+  const correo = String(formData.get("correo") ?? "").trim().toLowerCase();
+
+  if (!id || !nombre || !correo)
+    volver("error", "El nombre y el correo no pueden quedar vacíos.");
+
+  const { data: actual } = await supabase
+    .from("alumnas")
+    .select("correo, user_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!actual) volver("error", "No se encontró la alumna.");
+
+  if (actual.correo.toLowerCase() !== correo) {
+    const { data: otra } = await supabase
+      .from("alumnas")
+      .select("id")
+      .ilike("correo", correo.replace(/[\\%_]/g, "\\$&"))
+      .neq("id", id)
+      .maybeSingle();
+    if (otra) volver("error", "Ya existe otra alumna con ese correo.");
+
+    if (actual.user_id) {
+      const admin = createAdminClient();
+      const { error: errAuth } = await admin.auth.admin.updateUserById(
+        actual.user_id,
+        { email: correo, email_confirm: true }
+      );
+      if (errAuth)
+        volver(
+          "error",
+          `No se pudo cambiar el correo de acceso: ${errAuth.message}`
+        );
+    }
+  }
+
+  const { error } = await supabase
+    .from("alumnas")
+    .update({ nombre, correo })
+    .eq("id", id);
+  if (error) volver("error", `No se pudo guardar: ${error.message}`);
+
+  volver("ok", "Datos guardados.");
 }

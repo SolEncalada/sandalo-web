@@ -1,9 +1,11 @@
 import { requerirAdmin } from "@/app/admin/guard";
 import AdminHeader from "@/app/admin/AdminHeader";
+import Aviso from "@/app/admin/Aviso";
 import {
   crearCurso,
   crearClase,
   guardarClase,
+  guardarCurso,
   moverClase,
 } from "./actions";
 
@@ -23,8 +25,13 @@ const botonAzul =
 const botonFlecha =
   "flex h-9 w-9 items-center justify-center rounded border border-gray-300 bg-white text-gray-700 transition hover:bg-gray-50";
 
-export default async function AdminClases() {
+export default async function AdminClases({
+  searchParams,
+}: {
+  searchParams: Promise<{ ok?: string; error?: string; t?: string }>;
+}) {
   const { supabase } = await requerirAdmin();
+  const { ok, error, t } = await searchParams;
 
   const { data } = await supabase
     .from("cursos")
@@ -37,6 +44,7 @@ export default async function AdminClases() {
   return (
     <main className="min-h-screen bg-[#f4f0e7]">
       <AdminHeader />
+      <Aviso key={t} ok={ok} error={error} />
 
       <section className="mx-auto max-w-5xl px-6 py-12">
         <p className="text-xs uppercase tracking-[0.2em] text-[#0b589c]">
@@ -75,15 +83,28 @@ export default async function AdminClases() {
         )}
 
         {cursos.map((curso) => (
-          <div key={curso.id} className="mt-12">
-            <h2 className="font-serif text-2xl text-[#0b589c]">
-              {curso.titulo}
-            </h2>
+          <div key={curso.id} id={`curso-${curso.id}`} className="mt-12">
+            <form
+              action={guardarCurso}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <input type="hidden" name="id" value={curso.id} />
+              <input
+                name="titulo"
+                defaultValue={curso.titulo}
+                required
+                className={`${campo} min-w-[14rem] flex-1 font-serif text-xl text-[#0b589c]`}
+              />
+              <button type="submit" className={botonAzul}>
+                Guardar nombre
+              </button>
+            </form>
 
             <ul className="mt-4 space-y-3">
               {curso.clases.map((c) => (
                 <li
                   key={c.id}
+                  id={`clase-${c.id}`}
                   className="flex flex-wrap items-center gap-2 rounded bg-white p-3 shadow-sm"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0b589c] text-sm text-white">

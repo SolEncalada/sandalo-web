@@ -1,8 +1,17 @@
+import Link from "next/link";
 import { requerirAdmin } from "@/app/admin/guard";
 import AdminHeader from "@/app/admin/AdminHeader";
-import { crearGrupo, guardarGrupo } from "./actions";
+import Aviso from "@/app/admin/Aviso";
+import { crearGrupo, guardarGrupo, liberarSiguiente } from "./actions";
+import MensajeWhatsApp from "./MensajeWhatsApp";
 
-type Curso = { id: string; titulo: string };
+type ClaseCurso = {
+  id: string;
+  titulo: string;
+  orden: number;
+  visible: boolean;
+};
+type Curso = { id: string; titulo: string; clases: ClaseCurso[] };
 type Grupo = {
   id: string;
   nombre: string;
@@ -21,13 +30,17 @@ const botonAzul =
 export default async function AdminGrupos({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; t?: string }>;
 }) {
   const { supabase } = await requerirAdmin();
-  const { ok, error } = await searchParams;
+  const { ok, error, t } = await searchParams;
 
   const [{ data: dataCursos }, { data: dataGrupos }] = await Promise.all([
-    supabase.from("cursos").select("id, titulo").order("titulo"),
+    supabase
+      .from("cursos")
+      .select("id, titulo, clases(id, titulo, orden, visible)")
+      .order("titulo")
+      .order("orden", { referencedTable: "clases" }),
     supabase
       .from("grupos")
       .select(
@@ -36,7 +49,7 @@ export default async function AdminGrupos({
       .order("fecha_inicio", { ascending: false }),
   ]);
 
-  const cursos = (dataCursos ?? []) as Curso[];
+  const cursos = (dataCursos ?? []) as unknown as Curso[];
   const grupos = (dataGrupos ?? []) as unknown as Grupo[];
 
   return (
@@ -52,21 +65,12 @@ export default async function AdminGrupos({
         </h1>
         <p className="mt-3 text-gray-700">
           Un grupo es una promoción de un curso: tiene una fecha de inicio, unos
-          meses de acceso y un número de clases liberadas. Todas las alumnas del
-          grupo ven las clases hasta el número que indiques. Para liberar más
-          clases, sube ese número y guarda.
+          meses de acceso y las clases que ya se liberaron. Todas las alumnas
+          del grupo ven las clases liberadas. Para abrir la siguiente clase usa
+          el botón Liberar, y copia el mensaje para avisarles por WhatsApp.
         </p>
 
-        {ok && (
-          <p className="mt-6 rounded border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {ok}
-          </p>
-        )}
-        {error && (
-          <p className="mt-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {error}
-          </p>
-        )}
+        <Aviso key={t} ok={ok} error={error} />
 
         <form
           action={crearGrupo}
@@ -155,69 +159,112 @@ export default async function AdminGrupos({
         )}
 
         <ul className="mt-8 space-y-4">
-          {grupos.map((g) => (
-            <li key={g.id} className="rounded bg-white p-4 shadow-sm">
-              <p className="text-sm text-gray-600">
-                {g.cursos?.titulo ?? "Curso"}
-              </p>
-              <form
-                action={guardarGrupo}
-                className="mt-2 flex flex-wrap items-end gap-3"
-              >
-                <input type="hidden" name="id" value={g.id} />
-                <div className="min-w-[12rem] flex-1">
-                  <label className="block text-sm text-gray-700">Nombre</label>
-                  <input
-                    name="nombre"
-                    defaultValue={g.nombre}
-                    required
-                    className={`${campo} mt-1 w-full`}
-                  />
+          {grupos.map((g) => {
+            const curso = cursos.find((c) => c.id === g.curso_id);
+            const visibles = (curso?.clases ?? [])
+              .filter((c) => c.visible)
+              .sort((a, b) => a.orden - b.orden);
+            const liberadas = visibles.filter((c) => c.orden <= g.liberado_hasta);
+            const siguiente = visibles.find((c) => c.orden > g.liberado_hasta);
+            const ultima = liberadas[liberadas.length - 1];
+            const mensaje = ultima
+              ? `Hola 😊 Ya está disponible la clase ${ultima.orden}: «${ultima.titulo}» de ${curso?.titulo ?? "tu curso"} en el aula virtual de Sándalo Center.\n\nIngresa aquí con tu correo y contraseña: https://www.sandalocenter.com/login`
+              : null;
+
+            return (
+              <li key={g.id} className="rounded bg-white p-4 shadow-sm">
+                <p className="text-sm text-gray-600">
+                  {g.cursos?.titulo ?? "Curso"}
+                </p>
+                <form
+                  action={guardarGrupo}
+                  className="mt-2 flex flex-wrap items-end gap-3"
+                >
+                  <input type="hidden" name="id" value={g.id} />
+                  <div className="min-w-[12rem] flex-1">
+                    <label className="block text-sm text-gray-700">
+                      Nombre
+                    </label>
+                    <input
+                      name="nombre"
+                      defaultValue={g.nombre}
+                      required
+                      className={`${campo} mt-1 w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-700">
+                      Fecha de inicio
+                    </label>
+                    <input
+                      name="fecha_inicio"
+                      type="date"
+                      defaultValue={g.fecha_inicio ?? ""}
+                      required
+                      className={`${campo} mt-1`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-700">
+                      Meses de acceso
+                    </label>
+                    <input
+                      name="meses_acceso"
+                      type="number"
+                      min={1}
+                      defaultValue={g.meses_acceso}
+                      required
+                      className={`${campo} mt-1 w-28`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-700">
+                      Clases liberadas
+                    </label>
+                    <input
+                      name="liberado_hasta"
+                      type="number"
+                      min={0}
+                      defaultValue={g.liberado_hasta}
+                      required
+                      className={`${campo} mt-1 w-28`}
+                    />
+                  </div>
+                  <button type="submit" className={botonAzul}>
+                    Guardar
+                  </button>
+                </form>
+
+                <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4">
+                  <p className="text-sm text-gray-700">
+                    Liberadas: {liberadas.length} de {visibles.length}
+                  </p>
+                  {siguiente ? (
+                    <form action={liberarSiguiente}>
+                      <input type="hidden" name="id" value={g.id} />
+                      <button type="submit" className={botonAzul}>
+                        Liberar: {siguiente.titulo}
+                      </button>
+                    </form>
+                  ) : (
+                    <span className="text-sm text-gray-600">
+                      {visibles.length === 0
+                        ? "Este curso todavía no tiene clases."
+                        : "Ya están todas liberadas."}
+                    </span>
+                  )}
+                  <Link
+                    href={`/aula?como=${g.id}`}
+                    className="text-sm text-[#0b589c] underline"
+                  >
+                    Ver como alumna
+                  </Link>
                 </div>
-                <div>
-                  <label className="block text-sm text-gray-700">
-                    Fecha de inicio
-                  </label>
-                  <input
-                    name="fecha_inicio"
-                    type="date"
-                    defaultValue={g.fecha_inicio ?? ""}
-                    required
-                    className={`${campo} mt-1`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-700">
-                    Meses de acceso
-                  </label>
-                  <input
-                    name="meses_acceso"
-                    type="number"
-                    min={1}
-                    defaultValue={g.meses_acceso}
-                    required
-                    className={`${campo} mt-1 w-28`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-700">
-                    Clases liberadas
-                  </label>
-                  <input
-                    name="liberado_hasta"
-                    type="number"
-                    min={0}
-                    defaultValue={g.liberado_hasta}
-                    required
-                    className={`${campo} mt-1 w-28`}
-                  />
-                </div>
-                <button type="submit" className={botonAzul}>
-                  Guardar
-                </button>
-              </form>
-            </li>
-          ))}
+
+                {mensaje && <MensajeWhatsApp texto={mensaje} />}
+              </li>
+            );
+          })}
         </ul>
       </section>
     </main>

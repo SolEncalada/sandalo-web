@@ -32,7 +32,12 @@ function formatoFecha(d: Date) {
 const botonWhatsApp =
   "mt-5 inline-block rounded bg-[#0b589c] px-5 py-3 text-sm text-white transition hover:bg-[#094a84]";
 
-export default async function Aula() {
+export default async function Aula({
+  searchParams,
+}: {
+  searchParams: Promise<{ como?: string }>;
+}) {
+  const { como } = await searchParams;
   const supabase = await createClient();
 
   const {
@@ -43,31 +48,88 @@ export default async function Aula() {
 
   const { data: alumna } = await supabase
     .from("alumnas")
-    .select("id, nombre")
+    .select("id, nombre, es_admin")
     .eq("user_id", user.id)
     .maybeSingle();
 
-  let cursos: Curso[] = [];
-  let inscripciones: Inscripcion[] = [];
-
-  if (alumna) {
-    const { data: dataCursos } = await supabase
-      .from("cursos")
-      .select("id, titulo, clases(id, titulo, orden)")
-      .order("titulo")
-      .order("orden", { referencedTable: "clases" });
-    cursos = (dataCursos ?? []) as unknown as Curso[];
-
-    const { data: dataIns } = await supabase
-      .from("inscripciones")
-      .select("vence_excepcion, grupos(nombre, fecha_inicio, meses_acceso)")
-      .eq("alumna_id", alumna.id)
-      .eq("aprobada", true);
-    inscripciones = (dataIns ?? []) as unknown as Inscripcion[];
-  }
-
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
+
+  let cursos: Curso[] = [];
+  let inscripciones: Inscripcion[] = [];
+  let simulandoGrupo: string | null = null;
+
+  if (alumna) {
+    // Las administradoras pueden ver el aula como la vería una alumna de un grupo.
+    if (alumna.es_admin && como) {
+      const { data: g } = await supabase
+        .from("grupos")
+        .select(
+          "nombre, fecha_inicio, meses_acceso, liberado_hasta, curso_id, cursos(titulo)"
+        )
+        .eq("id", como)
+        .maybeSingle();
+
+      if (g) {
+        const grupo = g as unknown as {
+          nombre: string;
+          fecha_inicio: string;
+          meses_acceso: number;
+          liberado_hasta: number;
+          curso_id: string;
+          cursos: { titulo: string } | null;
+        };
+        simulandoGrupo = grupo.nombre;
+
+        const insc: Inscripcion = {
+          vence_excepcion: null,
+          grupos: {
+            nombre: grupo.nombre,
+            fecha_inicio: grupo.fecha_inicio,
+            meses_acceso: grupo.meses_acceso,
+          },
+        };
+        inscripciones = [insc];
+
+        const venceSim = fechaVencimiento(insc);
+        if (venceSim && venceSim >= hoy) {
+          const { data: dataClases } = await supabase
+            .from("clases")
+            .select("id, titulo, orden")
+            .eq("curso_id", grupo.curso_id)
+            .eq("visible", true)
+            .lte("orden", grupo.liberado_hasta)
+            .order("orden");
+          const clasesSim = (dataClases ?? []) as unknown as Clase[];
+          if (clasesSim.length > 0) {
+            cursos = [
+              {
+                id: grupo.curso_id,
+                titulo: grupo.cursos?.titulo ?? "Curso",
+                clases: clasesSim,
+              },
+            ];
+          }
+        }
+      }
+    }
+
+    if (!simulandoGrupo) {
+      const { data: dataCursos } = await supabase
+        .from("cursos")
+        .select("id, titulo, clases(id, titulo, orden)")
+        .order("titulo")
+        .order("orden", { referencedTable: "clases" });
+      cursos = (dataCursos ?? []) as unknown as Curso[];
+
+      const { data: dataIns } = await supabase
+        .from("inscripciones")
+        .select("vence_excepcion, grupos(nombre, fecha_inicio, meses_acceso)")
+        .eq("alumna_id", alumna.id)
+        .eq("aprobada", true);
+      inscripciones = (dataIns ?? []) as unknown as Inscripcion[];
+    }
+  }
 
   const accesos = inscripciones.flatMap((i) => {
     const vence = fechaVencimiento(i);
@@ -98,11 +160,20 @@ export default async function Aula() {
       <section className="mx-auto max-w-3xl px-6 py-14">
         {alumna ? (
           <>
+            {simulandoGrupo && (
+              <div className="mb-8 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Vista de administradora: así ve el aula una alumna del grupo{" "}
+                <strong>{simulandoGrupo}</strong>.{" "}
+                <Link href="/admin/grupos" className="underline">
+                  Volver a Grupos
+                </Link>
+              </div>
+            )}
             <p className="text-xs uppercase tracking-[0.2em] text-[#0b589c]">
               Aula virtual
             </p>
             <h1 className="mt-2 font-serif text-3xl italic text-[#0b589c]">
-              Hola, {alumna.nombre}
+              Hola, {simulandoGrupo ? "alumna" : alumna.nombre}
             </h1>
 
             {accesos.map((a, idx) => (
