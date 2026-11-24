@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import BotonSalir from "@/app/aula/BotonSalir";
 import EnlacePanel from "@/app/aula/EnlacePanel";
+import Reproductor from "@/app/aula/Reproductor";
 
 export default async function ClasePage({
   params,
@@ -67,15 +68,11 @@ export default async function ClasePage({
         </h1>
 
         {videoValido ? (
-          <div className="mt-8 aspect-video w-full overflow-hidden rounded bg-black">
-            <iframe
-              src={`https://player.vimeo.com/video/${clase.vimeo_id}?title=0&byline=0&portrait=0`}
-              className="h-full w-full"
-              allow="fullscreen; picture-in-picture"
-              allowFullScreen
-              title={clase.titulo}
-            />
-          </div>
+          <Reproductor
+            claseId={clase.id}
+            vimeoId={clase.vimeo_id as string}
+            titulo={clase.titulo}
+          />
         ) : (
           <p className="mt-8 rounded bg-white px-4 py-6 text-gray-700">
             El video de esta clase estará disponible pronto.

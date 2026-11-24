@@ -1,6 +1,15 @@
 import Link from "next/link";
 import BotonSalir from "@/app/aula/BotonSalir";
 
+const enlaces = [
+  { href: "/admin/clases", texto: "Clases" },
+  { href: "/admin/grupos", texto: "Grupos" },
+  { href: "/admin/alumnas", texto: "Alumnas" },
+  { href: "/admin/seguimiento", texto: "Seguimiento" },
+  { href: "/admin/respaldo", texto: "Respaldo" },
+  { href: "/aula", texto: "Ver aula" },
+];
+
 export default function AdminHeader() {
   return (
     <header className="bg-[#0b589c] py-5">
@@ -13,19 +22,12 @@ export default function AdminHeader() {
             className="h-10 w-auto brightness-0 invert opacity-95"
           />
         </Link>
-        <nav className="flex items-center gap-5 text-sm text-white">
-          <Link href="/admin/clases" className="hover:underline">
-            Clases
-          </Link>
-          <Link href="/admin/grupos" className="hover:underline">
-            Grupos
-          </Link>
-          <Link href="/admin/alumnas" className="hover:underline">
-            Alumnas
-          </Link>
-          <Link href="/aula" className="hover:underline">
-            Ver aula
-          </Link>
+        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white">
+          {enlaces.map((e) => (
+            <Link key={e.href} href={e.href} className="hover:underline">
+              {e.texto}
+            </Link>
+          ))}
           <BotonSalir />
         </nav>
       </div>

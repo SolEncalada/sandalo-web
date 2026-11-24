@@ -7,6 +7,7 @@ import EnlacePanel from "./EnlacePanel";
 const WHATSAPP = "https://wa.me/593995191437";
 
 type Clase = { id: string; titulo: string; orden: number };
+type PorVenir = { curso_id: string; titulo: string; orden: number };
 type Curso = { id: string; titulo: string; clases: Clase[] };
 type Inscripcion = {
   vence_excepcion: string | null;
@@ -58,6 +59,8 @@ export default async function Aula({
   let cursos: Curso[] = [];
   let inscripciones: Inscripcion[] = [];
   let simulandoGrupo: string | null = null;
+  let porVenir: PorVenir[] = [];
+  let vistas = new Set<string>();
 
   if (alumna) {
     // Las administradoras pueden ver el aula como la vería una alumna de un grupo.
@@ -101,6 +104,21 @@ export default async function Aula({
             .lte("orden", grupo.liberado_hasta)
             .order("orden");
           const clasesSim = (dataClases ?? []) as unknown as Clase[];
+
+          const { data: dataPV } = await supabase
+            .from("clases")
+            .select("titulo, orden")
+            .eq("curso_id", grupo.curso_id)
+            .eq("visible", true)
+            .gt("orden", grupo.liberado_hasta)
+            .order("orden");
+          porVenir = (
+            (dataPV ?? []) as unknown as { titulo: string; orden: number }[]
+          ).map((p) => ({
+            curso_id: grupo.curso_id,
+            titulo: p.titulo,
+            orden: p.orden,
+          }));
           if (clasesSim.length > 0) {
             cursos = [
               {
@@ -128,6 +146,19 @@ export default async function Aula({
         .eq("alumna_id", alumna.id)
         .eq("aprobada", true);
       inscripciones = (dataIns ?? []) as unknown as Inscripcion[];
+
+      const { data: dataVistas } = await supabase
+        .from("vistas")
+        .select("clase_id")
+        .eq("alumna_id", alumna.id);
+      vistas = new Set(
+        ((dataVistas ?? []) as unknown as { clase_id: string }[]).map(
+          (v) => v.clase_id
+        )
+      );
+
+      const { data: dataPV } = await supabase.rpc("clases_por_venir");
+      porVenir = (dataPV ?? []) as unknown as PorVenir[];
     }
   }
 
@@ -252,10 +283,60 @@ export default async function Aula({
                           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b589c] text-sm text-white">
                             {clase.orden}
                           </span>
-                          <span className="text-gray-800">{clase.titulo}</span>
+                          <span className="flex-1 text-gray-800">{clase.titulo}</span>
+                          {vistas.has(clase.id) && (
+                            <span className="flex items-center gap-1 text-xs text-green-700">
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="h-4 w-4"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M5 13l4 4L19 7" />
+                              </svg>
+                              Vista
+                            </span>
+                          )}
                         </Link>
                       </li>
                     ))}
+                    {porVenir
+                      .filter(
+                        (p) =>
+                          p.curso_id === curso.id &&
+                          !curso.clases.some((c) => c.orden === p.orden)
+                      )
+                      .map((p) => (
+                        <li
+                          key={`pv-${p.orden}`}
+                          className="flex items-center gap-4 rounded bg-white/60 px-4 py-3 text-gray-500 shadow-sm"
+                        >
+                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-300 text-sm text-white">
+                            {p.orden}
+                          </span>
+                          <span className="flex-1">{p.titulo}</span>
+                          <span className="flex items-center gap-1 text-xs">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <rect x="5" y="11" width="14" height="9" rx="2" />
+                              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                            </svg>
+                            Próximamente
+                          </span>
+                        </li>
+                      ))}
                   </ul>
                 </div>
               ))

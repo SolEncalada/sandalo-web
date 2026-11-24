@@ -84,6 +84,12 @@ export default async function AdminAlumnas({
         </p>
 
         <Aviso key={t} ok={ok} error={error} />
+        <Link
+          href="/admin/alumnas/importar"
+          className="mt-4 inline-block text-sm text-[#0b589c] underline"
+        >
+          Importar alumnas desde Excel
+        </Link>
 
         <form
           action={crearAlumna}
