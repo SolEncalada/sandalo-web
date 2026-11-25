@@ -17,7 +17,11 @@ export default async function Admin() {
   const [clases, grupos, alumnas, vistas] = await Promise.all([
     contar(supabase, "clases"),
     contar(supabase, "grupos"),
-    contar(supabase, "alumnas"),
+    supabase
+      .from("alumnas")
+      .select("*", { count: "exact", head: true })
+      .eq("es_admin", false)
+      .then(({ count }) => count ?? 0),
     contar(supabase, "vistas"),
   ]);
 

@@ -1,9 +1,19 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirAdmin } from "@/app/admin/guard";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+// Contraseña al azar, sin letras que se confunden (0/O, 1/l/I).
+function generarClave(largo = 10) {
+  let clave = "";
+  for (let i = 0; i < largo; i++) clave += LETRAS[randomInt(LETRAS.length)];
+  return clave;
+}
 
 // Vuelve a la pantalla con un aviso verde (ok) o rojo (error).
 function volver(tipo: "ok" | "error", mensaje: string): never {
@@ -18,7 +28,7 @@ export async function crearAlumna(formData: FormData) {
 
   const nombre = String(formData.get("nombre") ?? "").trim();
   const correo = String(formData.get("correo") ?? "").trim().toLowerCase();
-  const clave = String(formData.get("clave") ?? "");
+  const clave = String(formData.get("clave") ?? "").trim() || generarClave();
   const grupoId = String(formData.get("grupo_id") ?? "");
 
   if (!nombre || !correo) volver("error", "Escribe el nombre y el correo.");
@@ -77,6 +87,14 @@ export async function crearAlumna(formData: FormData) {
     volver("error", `No se pudo guardar la ficha: ${errFicha ?? "error desconocido"}`);
   }
 
+  // Guardamos la contraseña para que el equipo pueda verla en la lista.
+  const { error: errClave } = await supabase
+    .from("credenciales")
+    .upsert({ alumna_id: alumnaId, clave });
+  const avisoClave = errClave
+    ? " Atención: no se pudo guardar la contraseña para mostrarla en la lista."
+    : "";
+
   if (grupoId) {
     const { error } = await supabase
       .from("inscripciones")
@@ -84,12 +102,12 @@ export async function crearAlumna(formData: FormData) {
     if (error) {
       volver(
         "error",
-        `La alumna se creó, pero no se pudo inscribir en el grupo: ${error.message}`
+        `La alumna se creó, pero no se pudo inscribir en el grupo: ${error.message}${avisoClave}`
       );
     }
   }
 
-  volver("ok", `Alumna creada: ${nombre} (${correo}).`);
+  volver("ok", `Alumna creada: ${nombre} (${correo}).${avisoClave}`);
 }
 
 // Inscribe a una alumna existente en un grupo.
@@ -134,8 +152,9 @@ export async function guardarInscripcion(formData: FormData) {
 
 // Pone una contraseña nueva a la cuenta de una alumna.
 export async function cambiarClave(formData: FormData) {
-  await requerirAdmin();
+  const { supabase } = await requerirAdmin();
   const userId = String(formData.get("user_id") ?? "");
+  const alumnaIdClave = String(formData.get("alumna_id") ?? "");
   const clave = String(formData.get("clave") ?? "");
 
   if (!userId)
@@ -148,6 +167,19 @@ export async function cambiarClave(formData: FormData) {
     password: clave,
   });
   if (error) volver("error", `No se pudo cambiar la contraseña: ${error.message}`);
+
+  // Guardamos la nueva contraseña para que el equipo pueda verla en la lista.
+  if (alumnaIdClave) {
+    const { error: errGuardar } = await supabase
+      .from("credenciales")
+      .upsert({ alumna_id: alumnaIdClave, clave });
+    if (errGuardar) {
+      volver(
+        "ok",
+        "Contraseña cambiada, pero no se pudo guardar para mostrarla en la lista."
+      );
+    }
+  }
 
   volver("ok", "Contraseña cambiada.");
 }

@@ -148,6 +148,9 @@ async function procesar(
     };
   }
 
+  // Guardamos la contraseña para que el equipo pueda verla en la lista de alumnas.
+  await supabase.from("credenciales").upsert({ alumna_id: alumnaId, clave });
+
   const detalle = await inscribir(supabase, alumnaId, grupoId);
   return { nombre, correo, clave, estado: "creada", detalle };
 }
