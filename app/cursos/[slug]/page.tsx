@@ -37,14 +37,12 @@ export default async function CoursePage({
         {course.pdf && (
           <div className="mt-10">
             <div className="flex flex-wrap gap-3">
-              <a
-                href={course.pdf}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href={`/cursos/${course.slug}/programa`}
                 className="rounded bg-[#0b589c] px-5 py-3 text-sm text-white transition hover:bg-[#094a84]"
               >
                 Ver en línea
-              </a>
+              </Link>
               <a
                 href={course.pdf}
                 download={`${course.slug}-sandalo-center.pdf`}
