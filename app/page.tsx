@@ -325,7 +325,7 @@ export default function Home() {
           <img
             src="/cristina.jpg"
             alt="Cristina Muquinche"
-            className="w-24 h-24 rounded-full object-cover shrink-0"
+            className="w-40 h-40 sm:w-48 sm:h-48 rounded-full object-cover shrink-0"
           />
           <div>
             <p className="text-xs tracking-[0.2em] text-stone-400 mb-3">
