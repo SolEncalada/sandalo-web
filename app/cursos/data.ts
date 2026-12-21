@@ -5,6 +5,7 @@ export type CourseDetail = {
   pillarNum: string;
   pillarTitle: string;
   description: string;
+  pdf?: string;
 };
 
 export const courses: CourseDetail[] = [
@@ -15,7 +16,8 @@ export const courses: CourseDetail[] = [
     pillarNum: "01",
     pillarTitle: "Formación Profesional",
     description:
-      "Formación integral para ejercer profesionalmente en masaje y bienestar. El Masaje Sueco es una de nuestras grandes especialidades y se enseña como base estructural para desarrollar múltiples técnicas y estilos de masaje.",
+      "Perfecciona tus técnicas de masaje terapéutico en un taller de 200 horas que combina clases presenciales, virtuales y práctica profesional. Tendrás como base el Masaje Sueco y lo complementarás con piedras calientes, reflexología podal y aromaterapia básica, además de aprender a atender a tus clientes y a emprender con confianza. Al terminar recibes un certificado avalado en Masaje Terapia, y puedes continuar con los trámites opcionales: permiso ACESS, certificación del Ministerio de Trabajo y certificado de World Spa Organization.",
+    pdf: "/pdf/profesional-del-bienestar-masaje-terapia.pdf",
   },
   {
     slug: "masaje-tailandes",

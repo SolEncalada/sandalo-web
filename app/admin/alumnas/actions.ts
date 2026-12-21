@@ -29,7 +29,7 @@ export async function crearAlumna(formData: FormData) {
   const nombre = String(formData.get("nombre") ?? "").trim();
   const correo = String(formData.get("correo") ?? "").trim().toLowerCase();
   const clave = String(formData.get("clave") ?? "").trim() || generarClave();
-  const grupoId = String(formData.get("grupo_id") ?? "");
+  const grupoIds = formData.getAll("grupo_id").map(String).filter(Boolean);
 
   if (!nombre || !correo) volver("error", "Escribe el nombre y el correo.");
   if (clave.length < 8)
@@ -95,14 +95,18 @@ export async function crearAlumna(formData: FormData) {
     ? " Atención: no se pudo guardar la contraseña para mostrarla en la lista."
     : "";
 
-  if (grupoId) {
-    const { error } = await supabase
-      .from("inscripciones")
-      .insert({ alumna_id: alumnaId, grupo_id: grupoId, aprobada: true });
+  if (grupoIds.length > 0) {
+    const { error } = await supabase.from("inscripciones").insert(
+      grupoIds.map((grupoId) => ({
+        alumna_id: alumnaId,
+        grupo_id: grupoId,
+        aprobada: true,
+      }))
+    );
     if (error) {
       volver(
         "error",
-        `La alumna se creó, pero no se pudo inscribir en el grupo: ${error.message}${avisoClave}`
+        `La alumna se creó, pero no se pudo inscribir en los grupos: ${error.message}${avisoClave}`
       );
     }
   }
@@ -231,4 +235,130 @@ export async function guardarAlumna(formData: FormData) {
   if (error) volver("error", `No se pudo guardar: ${error.message}`);
 
   volver("ok", "Datos guardados.");
+}
+
+// Vuelve a la pantalla de edición de la misma alumna, con un aviso.
+function volverAqui(id: string, tipo: "ok" | "error", mensaje: string): never {
+  const base = id ? `/admin/alumnas/${id}` : "/admin/alumnas";
+  revalidatePath("/admin/alumnas");
+  if (id) revalidatePath(base);
+  redirect(`${base}?${tipo}=${encodeURIComponent(mensaje)}&t=${Date.now()}`);
+}
+
+// Guarda de una sola vez todo lo que se cambió en la pantalla de edición.
+export async function guardarCambiosAlumna(formData: FormData) {
+  const { supabase } = await requerirAdmin();
+
+  const id = String(formData.get("id") ?? "");
+  const nombre = String(formData.get("nombre") ?? "").trim();
+  const correo = String(formData.get("correo") ?? "").trim().toLowerCase();
+  const claveNueva = String(formData.get("clave") ?? "").trim();
+
+  if (!id || !nombre || !correo)
+    volverAqui(id, "error", "El nombre y el correo no pueden quedar vacíos.");
+  if (claveNueva && claveNueva.length < 8)
+    volverAqui(id, "error", "La contraseña nueva debe tener al menos 8 caracteres.");
+
+  const { data: actual } = await supabase
+    .from("alumnas")
+    .select("correo, user_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!actual) volverAqui(id, "error", "No se encontró la alumna.");
+
+  const problemas: string[] = [];
+  let correoFinal: string = actual.correo;
+
+  // 1) Correo (también el de su cuenta de acceso)
+  if (String(actual.correo).toLowerCase() !== correo) {
+    const { data: otra } = await supabase
+      .from("alumnas")
+      .select("id")
+      .ilike("correo", correo.replace(/[\\%_]/g, "\\$&"))
+      .neq("id", id)
+      .maybeSingle();
+
+    if (otra) {
+      problemas.push("Ya existe otra alumna con ese correo.");
+    } else if (actual.user_id) {
+      const admin = createAdminClient();
+      const { error } = await admin.auth.admin.updateUserById(actual.user_id, {
+        email: correo,
+        email_confirm: true,
+      });
+      if (error) problemas.push(`No se pudo cambiar el correo de acceso: ${error.message}`);
+      else correoFinal = correo;
+    } else {
+      correoFinal = correo;
+    }
+  }
+
+  // 2) Nombre y correo
+  const { error: errDatos } = await supabase
+    .from("alumnas")
+    .update({ nombre, correo: correoFinal })
+    .eq("id", id);
+  if (errDatos)
+    problemas.push(`No se pudo guardar el nombre y el correo: ${errDatos.message}`);
+
+  // 3) Contraseña (solo si escribieron una nueva)
+  if (claveNueva) {
+    if (!actual.user_id) {
+      problemas.push("No se cambió la contraseña: la alumna no tiene cuenta de acceso.");
+    } else {
+      const admin = createAdminClient();
+      const { error } = await admin.auth.admin.updateUserById(actual.user_id, {
+        password: claveNueva,
+      });
+      if (error) {
+        problemas.push(`No se pudo cambiar la contraseña: ${error.message}`);
+      } else {
+        const { error: errGuardar } = await supabase
+          .from("credenciales")
+          .upsert({ alumna_id: id, clave: claveNueva });
+        if (errGuardar)
+          problemas.push(
+            "La contraseña cambió, pero no se pudo guardar para mostrarla en la lista."
+          );
+      }
+    }
+  }
+
+  // 4) Acceso y fecha propia de cada grupo en el que ya está
+  for (const insId of formData.getAll("insc_id").map(String)) {
+    const aprobada = formData.get(`aprobada_${insId}`) === "on";
+    const vence = String(formData.get(`vence_${insId}`) ?? "").trim() || null;
+    const { error } = await supabase
+      .from("inscripciones")
+      .update({ aprobada, vence_excepcion: vence })
+      .eq("id", insId)
+      .eq("alumna_id", id);
+    if (error)
+      problemas.push(`No se pudo guardar el acceso de un grupo: ${error.message}`);
+  }
+
+  // 5) Grupos nuevos
+  const nuevos = formData.getAll("nuevo_grupo").map(String).filter(Boolean);
+  if (nuevos.length > 0) {
+    const { data: yaEstaba } = await supabase
+      .from("inscripciones")
+      .select("grupo_id")
+      .eq("alumna_id", id);
+    const yaIds = new Set(
+      ((yaEstaba ?? []) as unknown as { grupo_id: string }[]).map((x) => x.grupo_id)
+    );
+    const porAgregar = nuevos
+      .filter((g) => !yaIds.has(g))
+      .map((g) => ({ alumna_id: id, grupo_id: g, aprobada: true }));
+    if (porAgregar.length > 0) {
+      const { error } = await supabase.from("inscripciones").insert(porAgregar);
+      if (error)
+        problemas.push(`No se pudo inscribir en los grupos nuevos: ${error.message}`);
+    }
+  }
+
+  if (problemas.length > 0)
+    volverAqui(id, "error", `Se guardó lo demás, pero hubo problemas: ${problemas.join(" ")}`);
+
+  volver("ok", "Cambios guardados.");
 }

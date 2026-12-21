@@ -33,6 +33,31 @@ export default async function CoursePage({
         <p className="text-stone-600 text-lg leading-relaxed">
           {course.description}
         </p>
+
+        {course.pdf && (
+          <div className="mt-10">
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={course.pdf}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded bg-[#0b589c] px-5 py-3 text-sm text-white transition hover:bg-[#094a84]"
+              >
+                Ver en línea
+              </a>
+              <a
+                href={course.pdf}
+                download={`${course.slug}-sandalo-center.pdf`}
+                className="rounded border border-[#0b589c] px-5 py-3 text-sm text-[#0b589c] transition hover:bg-[#0b589c]/5"
+              >
+                Descargar PDF
+              </a>
+            </div>
+            <p className="mt-3 text-sm text-stone-500">
+              Programa completo, contenidos y certificaciones del curso.
+            </p>
+          </div>
+        )}
       </section>
     </main>
   );
