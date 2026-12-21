@@ -76,11 +76,12 @@ export const courses: CourseDetail[] = [
   {
     slug: "facialista-profesional",
     title: "Facialista Profesional",
-    duration: "80 h",
+    duration: "105 h",
     pillarNum: "01",
     pillarTitle: "Formación Profesional",
     description:
-      "Kobido, Golki, Esculpimiento y Masaje Facial. Especialización integral para desarrollar destreza, precisión y criterio, convirtiendo el masaje facial en una verdadera especialidad profesional.",
+      "Especialización en faciales de bienestar que integra cinco disciplinas: Kobido, Gua Sha, reflexología facial, movilización miofascial cervicocraneal y neurocosmética. Con 105 horas en modalidad híbrida, que combinan clases virtuales, jornadas prácticas presenciales supervisadas y prácticas autónomas, aprenderás a trabajar la piel y la musculatura facial con destreza y criterio, y a estructurar protocolos de faciales que puedes ofrecer como una nueva línea de servicios. Incluye manual académico, material didáctico, uniforme, evaluación de competencias, certificado de Sándalo Center y certificación de World Spa Organization (WSO).",
+    pdf: "/pdf/facialista-profesional.pdf",
   },
   {
     slug: "gua-sha",
