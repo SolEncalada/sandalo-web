@@ -32,11 +32,12 @@ export const courses: CourseDetail[] = [
   {
     slug: "masaje-tailandes",
     title: "Masaje Tailandés Profesional",
-    duration: "180 h",
+    duration: "120 h",
     pillarNum: "01",
     pillarTitle: "Formación Profesional",
     description:
-      "Formación especializada en presiones, movilizaciones, estiramientos y secuencias del masaje tailandés para ampliar las herramientas del profesional y construir sesiones completas y fluidas.",
+      "Taller certificado de 120 horas, con un 80 % de práctica, para dominar los protocolos y maniobras del masaje tradicional tailandés sin perder la esencia de la técnica. Aprenderás los orígenes y las líneas Sen, los puntos de acupresión, las técnicas de manipulación y presión, las posturas y los meridianos, y a crear rutinas personalizadas para las distintas condiciones de tus clientes. Combina clases virtuales, prácticas guiadas con supervisión, prácticas autónomas grabadas y revisadas, y jornadas prácticas con clientes reales, para que amplíes tus herramientas de trabajo en la industria del bienestar.",
+    pdf: "/pdf/masaje-tailandes.pdf",
   },
   {
     slug: "gerenciamiento-spa",
